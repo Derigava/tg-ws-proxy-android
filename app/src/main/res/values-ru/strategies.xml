@@ -1,0 +1,28 @@
+<resources>
+    <string name="nav_strategies">Стратегии</string>
+    <string name="about_updates">О приложении и обновления</string>
+    <string name="services_title">Сервисы</string>
+    <string name="socks_subtitle">Настрой прокси в приложении</string>
+    <string name="module_running">Модуль запущен</string>
+    <string name="apply_changes">Применить изменения</string>
+    <string name="pending_changes">Выбор отличается от запущенных модулей</string>
+    <string name="connection_details">Параметры подключения</string>
+    <string name="show_secret">Показать секрет и ссылку</string>
+    <string name="hide_secret">Скрыть секрет и ссылку</string>
+    <string name="strategy_selected">Стратегия выбрана</string>
+    <string name="strategy_current">Выбрана</string>
+    <string name="strategy_id">Стратегия · %1$s</string>
+    <string name="strategy_time">%1$s · проверка за %2$d мс</string>
+    <string name="strategy_untested">Нет проверки для этого набора сервисов</string>
+    <string name="command_hide">Скрыть команду</string>
+    <string name="command_show">Показать команду</string>
+    <string name="strategy_retest">Проверить ещё раз</string>
+    <string name="strategy_pause">На время проверки соединение ByeByeDPI прервётся. После проверки приложение попробует восстановить его. Telegram продолжит работать.</string>
+    <string name="test_targets">Что проверить</string>
+    <string name="strategy_hint">Выбор здесь влияет только на проверку. Сохраняем результаты автоматически. Цифры показывают, сколько HTTPS-узлов ответило. Видео и голос проверь отдельно.</string>
+    <string name="strategy_scan">Проверить все стратегии</string>
+    <string name="strategy_available">Доступные</string>
+    <string name="strategy_mine">Мои</string>
+    <string name="strategy_history">История</string>
+    <string name="no_checks">Для этих сервисов ещё нет проверок.</string>
+</resources>

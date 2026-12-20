@@ -56,6 +56,12 @@ class DpiSettingsStoreTest {
         assertTrue(reopened.successfulStrategies().isEmpty())
         reopened.saveSuccessfulStrategy(DpiStrategyResult(candidate, targets, targets = targets))
         assertEquals(mapOf("-s1" to targets), reopened.savedProbes(targets))
+        reopened.saveSuccessfulStrategy(DpiStrategyResult(candidate, emptySet(), targets = targets, elapsedMs = 230))
+        assertTrue(reopened.savedProbes(targets).isEmpty())
+        val history = DpiSettingsStore(context).probeHistory(targets)
+        assertEquals(listOf(emptySet(), targets, reached), history.map { it.reached })
+        assertEquals(230L, history.first().elapsedMs)
+        assertEquals(listOf("-s1"), reopened.strategyCandidates(emptySequence(), only = "-s1").map { it.command })
     }
 
     @Test fun portableBackupRestoresSuccessfulStrategiesAndRejectsMalformedResultsAtomically() {

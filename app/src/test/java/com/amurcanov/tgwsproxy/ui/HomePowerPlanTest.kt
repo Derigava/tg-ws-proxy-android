@@ -5,6 +5,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class HomePowerPlanTest {
+    @Test fun applyingChangesKeepsTheUnchangedModuleRunning() {
+        assertEquals(HomePowerPlan(startDpi = true), serviceChanges(ServiceSelection(youtube = true), true, false))
+        assertEquals(HomePowerPlan(stopTelegram = true), serviceChanges(ServiceSelection(false, true), true, true))
+        assertEquals(HomePowerPlan(), serviceChanges(ServiceSelection(discord = true), true, true))
+    }
     @Test fun telegramAloneStartsOnlyTelegram() {
         assertEquals(HomePowerPlan(startTelegram = true), homePowerPlan(ServiceSelection(), false, false, false))
     }

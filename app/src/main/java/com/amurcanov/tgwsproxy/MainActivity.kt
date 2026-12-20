@@ -37,7 +37,7 @@ import com.amurcanov.tgwsproxy.ui.Brand
 import com.amurcanov.tgwsproxy.ui.BrandIcon
 import com.amurcanov.tgwsproxy.ui.ThemeModes
 import com.amurcanov.tgwsproxy.ui.ConnectionTab
-import com.amurcanov.tgwsproxy.ui.InfoTab
+import com.amurcanov.tgwsproxy.ui.dpi.StrategiesTab
 import com.amurcanov.tgwsproxy.ui.LogsTab
 import com.amurcanov.tgwsproxy.ui.SettingsTab
 import com.amurcanov.tgwsproxy.ui.TgWsProxyTheme
@@ -119,9 +119,9 @@ fun MainContent(settingsStore: SettingsStore) {
     var showAccessDialog by rememberSaveable { mutableStateOf(false) }
     val navItems = listOf(
         NavItem(stringResource(R.string.nav_proxy), R.drawable.ic_dt_network),
-        NavItem(stringResource(R.string.settings), R.drawable.ic_dt_settings),
+        NavItem(stringResource(R.string.nav_strategies), R.drawable.ic_dt_documentation),
         NavItem(stringResource(R.string.nav_logs), R.drawable.ic_dt_terminal),
-        NavItem(stringResource(R.string.nav_info), R.drawable.ic_dt_documentation)
+        NavItem(stringResource(R.string.settings), R.drawable.ic_dt_settings)
     )
 
     DisposableEffect(Unit) {
@@ -235,12 +235,13 @@ fun MainContent(settingsStore: SettingsStore) {
                 when (page) {
                     0 -> ConnectionTab(
                         settingsStore = settingsStore,
+                        onStrategies = { selectedTab = 1 },
                         showAccessWarning = accessRows.hasCriticalGap(),
                         onShowAccess = { showAccessDialog = true }
                     )
-                    1 -> SettingsTab(settingsStore)
+                    1 -> StrategiesTab()
                     2 -> LogsTab(settingsStore)
-                    3 -> InfoTab(settingsStore)
+                    3 -> SettingsTab(settingsStore) { selectedTab = 1 }
                 }
             }
 

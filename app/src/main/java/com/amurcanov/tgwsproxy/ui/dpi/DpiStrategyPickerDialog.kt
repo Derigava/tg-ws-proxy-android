@@ -49,19 +49,19 @@ internal fun DpiStrategyPickerDialog(
 
     val test by DpiStrategyTestService.state.collectAsStateWithLifecycle()
     val targets = remember(context) { dpiTargetsFor(ServiceSelectionStore(context).read()) }
-    val probes = remember(store, test.running) { store.savedProbes(targets) }
+    val selected = remember(store) { store.selectedCommand() }
+    val probes = remember(store, test.running) { store.probeRecords(targets) }
     val commands = remember(store, probes, test.running, includeHistory) {
         val saved = store.selectableStrategies(includeHistory)
-        (saved + probes.keys.map { DpiCommand(it) }).distinctBy { it.text }
-            .sortedByDescending { probes[it.text]?.size ?: 0 }
+        (saved + probes.values.filter { it.reached.isNotEmpty() }.map { DpiCommand(it.command) }).distinctBy { it.text }
+            .sortedByDescending { probes[it.text]?.reached?.size ?: 0 }
     }
 
     fun apply(command: DpiCommand) {
-        DpiSession.applyStrategy(context, command.text)
-        onApplied()
+        if (applyWithFeedback(context, command.text)) onApplied()
     }
 
-    BrandDialog(onDismiss = onDismiss) {
+    BrandDialog(onDismiss = onDismiss, modifier = Modifier.fillMaxWidth(.92f)) {
         Text(
             stringResource(R.string.dpi_change_strategy),
             style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
@@ -72,24 +72,8 @@ internal fun DpiStrategyPickerDialog(
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f, fill = false).heightIn(max = 420.dp).padding(vertical = 12.dp)) {
                 items(commands, key = { it.text }) { command ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(command.name ?: command.text, color = Brand.ink)
-                            if (command.name != null) MonoLabel(command.text)
-                            probes[command.text]?.let { reached ->
-                                MonoLabel(stringResource(R.string.dpi_strategy_test_score, reached.size, targets.size))
-                            }
-                        }
-                        BrandOutlineButton(
-                            text = stringResource(R.string.dpi_strategy_apply),
-                            enabled = !test.running,
-                            onClick = { apply(command) },
-                        )
-                    }
+                    StrategyCard(command, probes[command.text], targets, selected == command.text,
+                        enabled = !test.running, onApply = { apply(command) })
                 }
             }
         }

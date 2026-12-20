@@ -9,6 +9,14 @@ internal data class HomePowerPlan(
     val stopDpi: Boolean = false,
 )
 
+internal fun serviceChanges(selection: ServiceSelection, telegramActive: Boolean, dpiActive: Boolean) =
+    HomePowerPlan(
+        startTelegram = selection.telegram && !telegramActive,
+        stopTelegram = !selection.telegram && telegramActive,
+        startDpi = selection.needsDpi && !dpiActive,
+        stopDpi = !selection.needsDpi && dpiActive,
+    )
+
 internal fun homePowerPlan(selection: ServiceSelection, telegramActive: Boolean, dpiActive: Boolean, dpiPending: Boolean): HomePowerPlan =
     if (telegramActive || dpiActive || dpiPending) HomePowerPlan(stopTelegram = telegramActive, stopDpi = dpiActive || dpiPending)
     else HomePowerPlan(startTelegram = selection.telegram, startDpi = selection.needsDpi)

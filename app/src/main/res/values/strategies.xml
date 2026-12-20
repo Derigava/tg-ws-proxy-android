@@ -1,0 +1,28 @@
+<resources>
+    <string name="nav_strategies">Strategies</string>
+    <string name="about_updates">About and updates</string>
+    <string name="services_title">Services</string>
+    <string name="socks_subtitle">Set up the proxy in the app</string>
+    <string name="module_running">Module running</string>
+    <string name="apply_changes">Apply changes</string>
+    <string name="pending_changes">Selection differs from running modules</string>
+    <string name="connection_details">Connection details</string>
+    <string name="show_secret">Show secret and link</string>
+    <string name="hide_secret">Hide secret and link</string>
+    <string name="strategy_selected">Strategy selected</string>
+    <string name="strategy_current">Selected</string>
+    <string name="strategy_id">Strategy · %1$s</string>
+    <string name="strategy_time">%1$s · checked in %2$d ms</string>
+    <string name="strategy_untested">Not tested for these services</string>
+    <string name="command_hide">Hide command</string>
+    <string name="command_show">Show command</string>
+    <string name="strategy_retest">Test again</string>
+    <string name="strategy_pause">Testing pauses your ByeByeDPI connection. The app will try to reconnect afterwards. Telegram will keep running.</string>
+    <string name="test_targets">Services to test</string>
+    <string name="strategy_hint">These choices only affect testing. Results are saved automatically. Scores count HTTPS hosts reached. Check video and voice separately.</string>
+    <string name="strategy_scan">Test all strategies</string>
+    <string name="strategy_available">Available</string>
+    <string name="strategy_mine">Mine</string>
+    <string name="strategy_history">History</string>
+    <string name="no_checks">No tests yet for these services.</string>
+</resources>

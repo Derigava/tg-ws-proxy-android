@@ -60,6 +60,7 @@ fun ConnectionTab(
     settingsStore: SettingsStore,
     showAccessWarning: Boolean = false,
     onShowAccess: () -> Unit = {},
+    onStrategies: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val isRunning by ProxyService.isRunning.collectAsStateWithLifecycle()
@@ -112,14 +113,17 @@ fun ConnectionTab(
     }
     val anyActive = isRunning || isStarting || dpiIsActive
     val anySelected = selection.telegram || selection.needsDpi
-    val allRunning = anySelected && (!selection.telegram || isVerifiedRunning) && (!selection.needsDpi || dpiState is DpiState.Running) && (!isRunning || selection.telegram) && (!dpiIsActive || selection.needsDpi)
+    val changes = serviceChanges(selection, isRunning || isStarting, dpiIsActive)
+    val hasChanges = anyActive && changes != HomePowerPlan()
     val visual = when {
         isStarting || (isRunning && !isVerifiedRunning) || dpiState is DpiState.Starting || dpiState is DpiState.Stopping -> CursorVisualState.Connecting
-        allRunning -> CursorVisualState.On
+        anyActive -> CursorVisualState.On
         else -> CursorVisualState.Off
     }
     val statusText = when {
         visual == CursorVisualState.Connecting -> stringResource(R.string.status_connecting)
+        hasChanges -> stringResource(R.string.pending_changes)
+        dpiState is DpiState.Failed -> stringResource(R.string.home_partial)
         visual == CursorVisualState.On && selection.needsDpi && dpiMode == DpiMode.SOCKS5 -> stringResource(R.string.home_socks_running)
         visual == CursorVisualState.On -> stringResource(R.string.status_connected)
         anyActive || dpiState is DpiState.Failed -> stringResource(R.string.home_partial)
@@ -213,6 +217,14 @@ fun ConnectionTab(
         if (attempt != null) startVpn(null, true, attempt)
     }
 
+    fun execute(plan: HomePowerPlan) {
+        if (plan.stopDpi) DpiSession.stop(context)
+        if (plan.stopTelegram) ProxyController.stop(context)
+        if (plan.stopDpi) pendingOffer = null
+        if (plan.startTelegram) scope.launch { ProxyController.startFromSavedSettings(context = context, showInvalidPortToast = true) }
+        if (plan.startDpi) startDpi()
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -228,24 +240,28 @@ fun ConnectionTab(
             status = statusText,
             powerDescription = stringResource(if (anyActive || pendingConsentAttempt != null || pendingOffer != null) R.string.home_stop else R.string.home_start),
             onPower = {
-                val plan = homePowerPlan(selection, isRunning || isStarting, dpiIsActive, pendingConsentAttempt != null || pendingOffer != null)
-                if (plan.stopDpi) DpiSession.stop(context)
-                if (plan.stopTelegram) ProxyController.stop(context)
-                if (plan.stopDpi) pendingOffer = null
-                if (plan.startTelegram) scope.launch { ProxyController.startFromSavedSettings(context = context, showInvalidPortToast = true) }
-                if (plan.startDpi) startDpi()
+                execute(homePowerPlan(selection, isRunning || isStarting, dpiIsActive, pendingConsentAttempt != null || pendingOffer != null))
             },
+            telegramRunning = isVerifiedRunning,
+            dpiRunning = dpiState is DpiState.Running,
+            onApplyChanges = if (hasChanges && visual != CursorVisualState.Connecting && pendingConsentAttempt == null && pendingOffer == null) {
+                { execute(changes) }
+            } else null,
             showVpnWarning = selection.needsDpi && dpiMode == DpiMode.VPN && foreignVpnVisible,
             socksMode = dpiMode == DpiMode.SOCKS5,
             applyInTelegramEnabled = activeConnection != null,
             onApplyInTelegram = { activeConnection?.let { TelegramConnector.open(context, it) } }
         )
 
+        if (selection.needsDpi) {
+        SectionLabel(stringResource(R.string.nav_strategies))
+        BrandLink(stringResource(R.string.settings_v3_pick), onStrategies)
         BrandLink(
             text = stringResource(R.string.dpi_change_strategy),
             onClick = { showStrategyPicker = true },
             modifier = Modifier.padding(bottom = 8.dp)
         )
+        }
 
         BrandLink(
             text = stringResource(R.string.home_repair),
@@ -264,21 +280,27 @@ fun ConnectionTab(
             )
         } ?: Spacer(Modifier.height(16.dp))
 
+        var expanded by remember { mutableStateOf(false) }
+        BrandLink((if (expanded) "− " else "+ ") + stringResource(R.string.connection_details), { expanded = !expanded })
+        if (expanded) {
         val modeValue = if (savedCfEnabled) "CF" else stringResource(R.string.direct_mode)
         val connection = activeConnection
+        var reveal by remember(connection) { mutableStateOf(false) }
         KeyValueTable(
             rows = buildList {
                 add(stringResource(R.string.row_mode) to modeValue)
                 add(stringResource(R.string.row_pool) to "$savedPoolSize")
                 add(stringResource(R.string.row_port) to (connection?.port?.toString() ?: savedPort))
-                if (connection != null) add(stringResource(R.string.row_secret) to connection.secret)
+                if (connection != null) add(stringResource(R.string.row_secret) to if (reveal) connection.secret else "••••••••")
                 add(stringResource(R.string.row_version) to BuildConfig.VERSION_NAME)
                 add(stringResource(R.string.row_core) to BuildConfig.CORE_VERSION)
             }
         )
 
         Spacer(Modifier.height(10.dp))
-        ProxyLinkRow(proxyUrl = proxyUrl, context = context)
+        if (connection != null) BrandLink(stringResource(if (reveal) R.string.hide_secret else R.string.show_secret), { reveal = !reveal })
+        ProxyLinkRow(proxyUrl = proxyUrl, context = context, reveal = reveal)
+        }
     }
 
     // VPN replacement offer: the proof was captured before this dialog, so the
@@ -331,7 +353,7 @@ fun ConnectionTab(
 }
 
 @Composable
-private fun ProxyLinkRow(proxyUrl: String, context: Context) {
+private fun ProxyLinkRow(proxyUrl: String, context: Context, reveal: Boolean) {
     val copiedText = stringResource(R.string.copied)
     Surface(
         shape = RectangleShape,
@@ -346,7 +368,7 @@ private fun ProxyLinkRow(proxyUrl: String, context: Context) {
             modifier = Modifier.padding(start = 12.dp, end = 4.dp)
         ) {
             Text(
-                text = proxyUrl.ifEmpty { stringResource(R.string.proxy_link_hint) },
+                text = if (proxyUrl.isNotEmpty() && !reveal) "tg://proxy?••••••" else proxyUrl.ifEmpty { stringResource(R.string.proxy_link_hint) },
                 style = MonoLabelStyle,
                 color = Brand.muted,
                 maxLines = 1,
