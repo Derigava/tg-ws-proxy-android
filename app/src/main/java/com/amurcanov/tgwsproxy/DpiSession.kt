@@ -235,8 +235,15 @@ internal class DpiSessionHolder(
         }
     }
 
-    suspend fun runStrategyTest(context: Context, test: suspend () -> Unit): Boolean {
+    suspend fun runStrategyTest(context: Context, pauseRunning: Boolean = false, test: suspend () -> Unit): Boolean {
         awaitRestoration(context)
+        val resume = pauseRunning && state.value is DpiState.Running && strategyTest == null
+        if (resume) stop(context)
+        val version = commandVersion
+        if (resume) {
+            state.first { it == DpiState.Off || it is DpiState.Failed }
+            if (version != commandVersion) return false
+        }
         if (strategyTest != null || state.value != DpiState.Off || controller?.state?.value != DpiState.Off) {
             return false
         }
@@ -246,6 +253,7 @@ internal class DpiSessionHolder(
             true
         } finally {
             strategyTest = null
+            if (resume && commandVersion == version) start(context)
         }
     }
 

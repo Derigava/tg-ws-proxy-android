@@ -39,6 +39,7 @@ internal data class DpiStrategyTestState(
     val results: List<DpiStrategyResult> = emptyList(),
     val total: Int = 0,
     val message: Int = 0,
+    val selection: com.amurcanov.tgwsproxy.ServiceSelection? = null,
 )
 
 internal class DpiStrategyTestService : Service() {
@@ -62,7 +63,7 @@ internal class DpiStrategyTestService : Service() {
                     }
                     val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
                     ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), type)
-                    val task = scope.launch(start = CoroutineStart.LAZY) { runTest() }
+                    val task = scope.launch(start = CoroutineStart.LAZY) { runTest(intent) }
                     runJob = task
                     task.start()
                 } catch (_: RuntimeException) {
@@ -74,7 +75,7 @@ internal class DpiStrategyTestService : Service() {
         return START_NOT_STICKY
     }
 
-    private suspend fun runTest() {
+    private suspend fun runTest(intent: Intent) {
         var message = 0
         var wakeLock: PowerManager.WakeLock? = null
         try {
@@ -85,19 +86,23 @@ internal class DpiStrategyTestService : Service() {
             withTimeout(RUN_TIMEOUT_MS) {
                 val app = applicationContext
                 val store = DpiSettingsStore(app)
-                val targets = dpiTargetsFor(ServiceSelectionStore(app).read())
+                val selection = ServiceSelectionStore(app).read()
+                val targets = dpiTargetsFor(selection.copy(
+                    youtube = intent.getBooleanExtra("youtube", selection.youtube),
+                    discord = intent.getBooleanExtra("discord", selection.discord),
+                ))
                 if (targets.isEmpty()) return@withTimeout
-                val started = DpiSession.runStrategyTest(app) {
+                val started = DpiSession.runStrategyTest(app, intent.getBooleanExtra("pause", false)) {
                     val (candidates, port) = withContext(Dispatchers.IO) {
                         val candidates = app.assets.open("proxytest_strategies.list").bufferedReader().use {
-                            store.strategyCandidates(it.lineSequence())
+                            store.strategyCandidates(it.lineSequence(), intent.getStringExtra("command"))
                         }
                         val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
                         candidates to port
                     }
                     mutableState.value = mutableState.value.copy(total = candidates.size)
                     val tester = DpiStrategyTester(NativeDpiEngine(app, owner = Binder()))
-                    tester.test(candidates, port, targets) { result ->
+                    tester.test(candidates, port, targets, stopOnSuccess = !intent.getBooleanExtra("full", false)) { result ->
                         store.saveSuccessfulStrategy(result)
                         withContext(Dispatchers.Main) {
                             val current = mutableState.value
@@ -171,11 +176,20 @@ internal class DpiStrategyTestService : Service() {
         private val mutableState = MutableStateFlow(DpiStrategyTestState())
         val state = mutableState.asStateFlow()
 
-        fun start(context: Context) {
+        fun start(
+            context: Context,
+            selection: com.amurcanov.tgwsproxy.ServiceSelection? = null,
+            command: String? = null,
+            pause: Boolean = false,
+        ) {
             if (state.value.running) return
-            mutableState.value = DpiStrategyTestState(running = true)
+            mutableState.value = DpiStrategyTestState(running = true, selection = selection)
             try {
                 val intent = Intent(context, DpiStrategyTestService::class.java).setAction(ACTION_START)
+                if (selection != null) {
+                    intent.putExtra("youtube", selection.youtube).putExtra("discord", selection.discord)
+                        .putExtra("full", true).putExtra("command", command).putExtra("pause", pause)
+                }
                 ContextCompat.startForegroundService(context, intent)
             } catch (_: RuntimeException) {
                 mutableState.value = DpiStrategyTestState(message = R.string.dpi_strategy_test_failed)

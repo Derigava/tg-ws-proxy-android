@@ -16,21 +16,26 @@ import com.amurcanov.tgwsproxy.ProxyService
 import com.amurcanov.tgwsproxy.R
 import com.amurcanov.tgwsproxy.SettingsStore
 import com.amurcanov.tgwsproxy.ui.dpi.DpiStrategyPickerDialog
-import com.amurcanov.tgwsproxy.ui.dpi.DpiStrategyTestDialog
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsTab(settingsStore: SettingsStore) {
+fun SettingsTab(settingsStore: SettingsStore, onStrategies: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val port80 by settingsStore.cfDisableTls.collectAsStateWithLifecycle(initialValue = false)
     val tgBoot by settingsStore.autoStartOnBoot.collectAsStateWithLifecycle(initialValue = false)
     val dpiBoot by settingsStore.dpiAutoStartOnBoot.collectAsStateWithLifecycle(initialValue = false)
     val running by ProxyService.isRunning.collectAsStateWithLifecycle()
     var advanced by rememberSaveable { mutableStateOf(false) }
-    var repair by rememberSaveable { mutableStateOf(false) }
+    var info by rememberSaveable { mutableStateOf(false) }
     var picker by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = advanced) { advanced = false }
-    if (advanced) {
+    BackHandler(enabled = info) { info = false }
+    if (info) {
+        Column(Modifier.fillMaxSize()) {
+            BrandLink(stringResource(R.string.settings_v3_back), { info = false }, Modifier.padding(horizontal = 20.dp))
+            InfoTab(settingsStore)
+        }
+    } else if (advanced) {
         AdvancedSettingsTab(settingsStore) { advanced = false }
     } else {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
@@ -40,10 +45,10 @@ fun SettingsTab(settingsStore: SettingsStore) {
                 { value -> scope.launch { settingsStore.saveCfDisableTls(value) } },
                 { value -> scope.launch { settingsStore.saveAutoStartOnBoot(value) } },
                 { value -> scope.launch { settingsStore.saveDpiAutoStartOnBoot(value) } },
-                { repair = true }, { picker = true }, { advanced = true })
+                onStrategies, { picker = true }, { advanced = true })
+            BrandLink(stringResource(R.string.about_updates), { info = true })
         }
     }
-    if (repair) DpiStrategyTestDialog(onDismiss = { repair = false })
     if (picker) DpiStrategyPickerDialog(onDismiss = { picker = false }, includeHistory = true)
 }
 

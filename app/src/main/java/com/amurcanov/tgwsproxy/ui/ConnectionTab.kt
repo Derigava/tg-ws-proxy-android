@@ -44,6 +44,10 @@ import com.amurcanov.tgwsproxy.ServiceSelectionStore
 import com.amurcanov.tgwsproxy.SettingsStore
 import com.amurcanov.tgwsproxy.TelegramConnector
 import com.amurcanov.tgwsproxy.dpi.DpiMode
+import com.amurcanov.tgwsproxy.dpi.DpiSettingsStore
+import com.amurcanov.tgwsproxy.dpi.DpiStrategyTestService
+import com.amurcanov.tgwsproxy.dpi.dpiTargetsFor
+import com.amurcanov.tgwsproxy.ui.dpi.strategyLabel
 import com.amurcanov.tgwsproxy.dpi.DpiState
 import com.amurcanov.tgwsproxy.dpi.VpnPrepareContract
 import com.amurcanov.tgwsproxy.dpi.VpnRefuseReason
@@ -60,6 +64,7 @@ fun ConnectionTab(
     settingsStore: SettingsStore,
     showAccessWarning: Boolean = false,
     onShowAccess: () -> Unit = {},
+    onStrategies: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val isRunning by ProxyService.isRunning.collectAsStateWithLifecycle()
@@ -97,6 +102,7 @@ fun ConnectionTab(
     val dpiIsActive = dpiState is DpiState.Running || dpiState is DpiState.Starting || dpiState is DpiState.Stopping
     val selectionStore = remember(context) { ServiceSelectionStore(context) }
     val selection by selectionStore.changes.collectAsStateWithLifecycle(initialValue = selectionStore.read())
+    val test by DpiStrategyTestService.state.collectAsStateWithLifecycle()
     var foreignVpnVisible by remember { mutableStateOf(false) }
     LaunchedEffect(selection.needsDpi, dpiState, dpiMode) {
         while (selection.needsDpi && dpiMode == DpiMode.VPN) {
@@ -112,14 +118,18 @@ fun ConnectionTab(
     }
     val anyActive = isRunning || isStarting || dpiIsActive
     val anySelected = selection.telegram || selection.needsDpi
-    val allRunning = anySelected && (!selection.telegram || isVerifiedRunning) && (!selection.needsDpi || dpiState is DpiState.Running) && (!isRunning || selection.telegram) && (!dpiIsActive || selection.needsDpi)
+    val changes = serviceChanges(selection, isRunning || isStarting, dpiIsActive)
+    val hasChanges = anyActive && changes != HomePowerPlan()
     val visual = when {
         isStarting || (isRunning && !isVerifiedRunning) || dpiState is DpiState.Starting || dpiState is DpiState.Stopping -> CursorVisualState.Connecting
-        allRunning -> CursorVisualState.On
+        anyActive -> CursorVisualState.On
         else -> CursorVisualState.Off
     }
     val statusText = when {
         visual == CursorVisualState.Connecting -> stringResource(R.string.status_connecting)
+        test.running && selection.needsDpi -> stringResource(R.string.dpi_strategy_test_progress, test.results.size, test.total)
+        dpiState is DpiState.Failed -> stringResource(R.string.home_partial)
+        hasChanges -> stringResource(R.string.pending_changes)
         visual == CursorVisualState.On && selection.needsDpi && dpiMode == DpiMode.SOCKS5 -> stringResource(R.string.home_socks_running)
         visual == CursorVisualState.On -> stringResource(R.string.status_connected)
         anyActive || dpiState is DpiState.Failed -> stringResource(R.string.home_partial)
@@ -213,6 +223,14 @@ fun ConnectionTab(
         if (attempt != null) startVpn(null, true, attempt)
     }
 
+    fun execute(plan: HomePowerPlan) {
+        if (plan.stopDpi) DpiSession.stop(context)
+        if (plan.stopTelegram) ProxyController.stop(context)
+        if (plan.stopDpi) pendingOffer = null
+        if (plan.startTelegram) scope.launch { ProxyController.startFromSavedSettings(context = context, showInvalidPortToast = true) }
+        if (plan.startDpi && !test.running) startDpi()
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -228,24 +246,38 @@ fun ConnectionTab(
             status = statusText,
             powerDescription = stringResource(if (anyActive || pendingConsentAttempt != null || pendingOffer != null) R.string.home_stop else R.string.home_start),
             onPower = {
-                val plan = homePowerPlan(selection, isRunning || isStarting, dpiIsActive, pendingConsentAttempt != null || pendingOffer != null)
-                if (plan.stopDpi) DpiSession.stop(context)
-                if (plan.stopTelegram) ProxyController.stop(context)
-                if (plan.stopDpi) pendingOffer = null
-                if (plan.startTelegram) scope.launch { ProxyController.startFromSavedSettings(context = context, showInvalidPortToast = true) }
-                if (plan.startDpi) startDpi()
+                execute(homePowerPlan(selection, isRunning || isStarting, dpiIsActive, pendingConsentAttempt != null || pendingOffer != null))
             },
+            telegramRunning = isVerifiedRunning,
+            dpiRunning = dpiState is DpiState.Running,
+            onApplyChanges = if (hasChanges && !test.running && dpiState !is DpiState.Failed && visual != CursorVisualState.Connecting && pendingConsentAttempt == null && pendingOffer == null) {
+                { execute(changes) }
+            } else null,
             showVpnWarning = selection.needsDpi && dpiMode == DpiMode.VPN && foreignVpnVisible,
             socksMode = dpiMode == DpiMode.SOCKS5,
             applyInTelegramEnabled = activeConnection != null,
             onApplyInTelegram = { activeConnection?.let { TelegramConnector.open(context, it) } }
         )
 
-        BrandLink(
-            text = stringResource(R.string.dpi_change_strategy),
-            onClick = { showStrategyPicker = true },
-            modifier = Modifier.padding(bottom = 8.dp)
-        )
+        if (selection.needsDpi) {
+            val store = remember(context) { DpiSettingsStore(context) }
+            val selected = remember(showStrategyPicker, showStrategyTest) { store.selectedCommand() }
+            val targets = dpiTargetsFor(selection)
+            val record = remember(targets, selected, test.running) { selected?.let { store.probeRecords(targets)[it] } }
+            SectionLabel(stringResource(R.string.nav_strategies))
+            if (selected != null) Text(strategyLabel(selected), color = Brand.ink)
+            if (record != null) MonoLabel(stringResource(R.string.dpi_strategy_test_score, record.reached.size, targets.size))
+            if (dpiState is DpiState.Failed) {
+                Text(stringResource(R.string.dpi_recovery), color = Brand.alert)
+                BrandOutlineButton(stringResource(R.string.dpi_action_stop), { DpiSession.stop(context) })
+            }
+            BrandLink(stringResource(if (test.running) R.string.nav_strategies else R.string.settings_v3_pick), onStrategies)
+            if (!test.running) BrandLink(
+                text = stringResource(R.string.dpi_change_strategy),
+                onClick = { showStrategyPicker = true },
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+        }
 
         BrandLink(
             text = stringResource(R.string.home_repair),
@@ -264,21 +296,26 @@ fun ConnectionTab(
             )
         } ?: Spacer(Modifier.height(16.dp))
 
-        val modeValue = if (savedCfEnabled) "CF" else stringResource(R.string.direct_mode)
-        val connection = activeConnection
-        KeyValueTable(
-            rows = buildList {
-                add(stringResource(R.string.row_mode) to modeValue)
-                add(stringResource(R.string.row_pool) to "$savedPoolSize")
-                add(stringResource(R.string.row_port) to (connection?.port?.toString() ?: savedPort))
-                if (connection != null) add(stringResource(R.string.row_secret) to connection.secret)
-                add(stringResource(R.string.row_version) to BuildConfig.VERSION_NAME)
-                add(stringResource(R.string.row_core) to BuildConfig.CORE_VERSION)
-            }
-        )
-
-        Spacer(Modifier.height(10.dp))
-        ProxyLinkRow(proxyUrl = proxyUrl, context = context)
+        var expanded by remember { mutableStateOf(false) }
+        BrandLink((if (expanded) "− " else "+ ") + stringResource(R.string.connection_details), { expanded = !expanded })
+        if (expanded) {
+            val modeValue = if (savedCfEnabled) "CF" else stringResource(R.string.direct_mode)
+            val connection = activeConnection
+            var reveal by remember(connection) { mutableStateOf(false) }
+            KeyValueTable(
+                rows = buildList {
+                    add(stringResource(R.string.row_mode) to modeValue)
+                    add(stringResource(R.string.row_pool) to "$savedPoolSize")
+                    add(stringResource(R.string.row_port) to (connection?.port?.toString() ?: savedPort))
+                    if (connection != null) add(stringResource(R.string.row_secret) to if (reveal) connection.secret else "••••••••")
+                    add(stringResource(R.string.row_version) to BuildConfig.VERSION_NAME)
+                    add(stringResource(R.string.row_core) to BuildConfig.CORE_VERSION)
+                }
+            )
+            Spacer(Modifier.height(10.dp))
+            if (connection != null) BrandLink(stringResource(if (reveal) R.string.hide_secret else R.string.show_secret), { reveal = !reveal })
+            ProxyLinkRow(proxyUrl = proxyUrl, context = context, reveal = reveal)
+        }
     }
 
     // VPN replacement offer: the proof was captured before this dialog, so the
@@ -331,7 +368,7 @@ fun ConnectionTab(
 }
 
 @Composable
-private fun ProxyLinkRow(proxyUrl: String, context: Context) {
+private fun ProxyLinkRow(proxyUrl: String, context: Context, reveal: Boolean) {
     val copiedText = stringResource(R.string.copied)
     Surface(
         shape = RectangleShape,
@@ -346,7 +383,7 @@ private fun ProxyLinkRow(proxyUrl: String, context: Context) {
             modifier = Modifier.padding(start = 12.dp, end = 4.dp)
         ) {
             Text(
-                text = proxyUrl.ifEmpty { stringResource(R.string.proxy_link_hint) },
+                text = if (proxyUrl.isNotEmpty() && !reveal) "tg://proxy?••••••" else proxyUrl.ifEmpty { stringResource(R.string.proxy_link_hint) },
                 style = MonoLabelStyle,
                 color = Brand.muted,
                 maxLines = 1,

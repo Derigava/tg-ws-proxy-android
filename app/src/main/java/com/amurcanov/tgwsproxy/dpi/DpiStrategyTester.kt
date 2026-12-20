@@ -22,6 +22,7 @@ internal data class DpiStrategyResult(
     val reached: Set<DpiProbeTarget>,
     val startFailed: Boolean = false,
     val targets: Set<DpiProbeTarget> = DpiProbeTarget.entries.toSet(),
+    val elapsedMs: Long = 0,
 ) {
     val reachable: Int get() = reached.size
 }
@@ -64,6 +65,7 @@ internal class DpiStrategyTester(
         candidates: List<DpiStrategyCandidate>,
         port: Int,
         targets: Set<DpiProbeTarget> = setOf(DpiProbeTarget.WEB, DpiProbeTarget.API, DpiProbeTarget.IMAGES),
+        stopOnSuccess: Boolean = true,
         onResult: suspend (DpiStrategyResult) -> Unit,
     ) = withContext(Dispatchers.IO) {
         require(targets.isNotEmpty())
@@ -75,11 +77,12 @@ internal class DpiStrategyTester(
                 val result = try {
                     val config = DpiConfig(DpiMode.SOCKS5, port = port, args = candidate.args)
                     if (engine.start(config) is DpiEngineResult.Running) {
+                        val start = System.nanoTime()
                         val reachable = coroutineScope {
                             targets.map { target -> async { target.takeIf { probe(port, target) } } }
                                 .awaitAll().filterNotNull().toSet()
                         }
-                        DpiStrategyResult(candidate, reachable, targets = targets)
+                        DpiStrategyResult(candidate, reachable, targets = targets, elapsedMs = (System.nanoTime() - start) / 1_000_000)
                     } else {
                         DpiStrategyResult(candidate, emptySet(), startFailed = true, targets = targets)
                     }
@@ -87,7 +90,7 @@ internal class DpiStrategyTester(
                     withContext(NonCancellable) { engine.stop() }
                 }
                 withContext(NonCancellable) { onResult(result) }
-                if (result.reached.containsAll(targets)) break
+                if (stopOnSuccess && result.reached.containsAll(targets)) break
             }
         } finally {
             engine.onExit = null

@@ -91,6 +91,20 @@ class DpiStrategyTesterTest {
     }
 
     @Test
+    fun fullScanKeepsTestingAfterACompletePass() = runBlocking {
+        val engine = object : DpiEngine {
+            override var onExit: (() -> Unit)? = null
+            override fun start(config: DpiConfig) = DpiEngineResult.Running
+            override fun stop() = Unit
+        }
+        val delivered = mutableListOf<DpiStrategyCandidate>()
+        DpiStrategyTester(engine) { _, _ -> true }.test(candidates, 1081, stopOnSuccess = false) {
+            delivered.add(it.candidate)
+        }
+        assertEquals(candidates, delivered)
+    }
+
+    @Test
     fun cancellationFinishesCleanupWithoutStartingAnotherCandidate() = runBlocking {
         var starts = 0
         var stops = 0

@@ -97,7 +97,9 @@ internal fun DpiStrategyTestDialog(onDismiss: () -> Unit) {
                     Text(stringResource(R.string.repair_probe_description), color = Brand.muted)
                     if (selection.telegram) MonoLabel(stringResource(R.string.repair_mixed_notice))
                     if (dpiState != DpiState.Off && !test.running) MonoLabel(stringResource(R.string.dpi_strategy_test_busy))
-                    if (dpiState is DpiState.Failed && !test.running) BrandOutlineButton(text = stringResource(R.string.dpi_action_stop), onClick = { DpiSession.stop(context) })
+                    if ((dpiState is DpiState.Failed || dpiState is DpiState.Running) && !test.running) {
+                        BrandOutlineButton(text = stringResource(R.string.dpi_action_stop), onClick = { DpiSession.stop(context) })
+                    }
                     if (started && test.total > 0) MonoLabel(stringResource(R.string.dpi_strategy_test_progress, test.results.size, test.total))
                     if (started && test.message != 0) MonoLabel(stringResource(test.message))
                     if (error) MonoLabel(stringResource(R.string.dpi_strategy_test_failed))

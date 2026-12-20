@@ -6,6 +6,8 @@ import org.json.JSONObject
 
 private const val PROBE_PREFIX = "strategy_probes:"
 
+internal data class ProbeRecord(val command: String, val reached: Set<DpiProbeTarget>, val time: Long, val elapsedMs: Long)
+
 internal data class DpiConnectionOptions(
     val host: String,
     val port: Int,
@@ -142,14 +144,35 @@ internal class DpiSettingsStore(context: Context) {
     private fun probeKey(targets: Set<DpiProbeTarget>) =
         PROBE_PREFIX + targets.map { it.name }.sorted().joinToString(",")
 
-    fun savedProbes(targets: Set<DpiProbeTarget>): Map<String, Set<DpiProbeTarget>> {
+    private fun decodeProbe(command: String, record: JSONObject, targets: Set<DpiProbeTarget>): ProbeRecord {
+        val names = record.getJSONArray("reached")
+        val reached = targets.filterTo(mutableSetOf()) { target ->
+            (0 until names.length()).any { names.getString(it) == target.name }
+        }
+        return ProbeRecord(command, reached, record.optLong("time"), record.optLong("elapsed"))
+    }
+
+    fun probeRecords(targets: Set<DpiProbeTarget>): Map<String, ProbeRecord> {
         val probes = JSONObject(preferences.getString(probeKey(targets), "{}") ?: "{}")
         return probes.keys().asSequence().associateWith { command ->
-            val names = probes.getJSONArray(command)
-            (0 until names.length()).mapNotNull { index ->
-                targets.find { it.name == names.getString(index) }
-            }.toSet()
-        }.filterValues { it.isNotEmpty() }
+            val record = probes.optJSONObject(command) ?: JSONObject().put("reached", probes.getJSONArray(command))
+            decodeProbe(command, record, targets)
+        }
+    }
+
+    fun savedProbes(targets: Set<DpiProbeTarget>) = probeRecords(targets)
+        .filterValues { it.reached.isNotEmpty() }.mapValues { it.value.reached }
+
+    fun probeHistory(targets: Set<DpiProbeTarget>): List<ProbeRecord> {
+        val history = JSONArray(preferences.getString(probeKey(targets) + ":history", "[]") ?: "[]")
+        return List(history.length()) { index ->
+            val record = history.getJSONObject(index)
+            decodeProbe(record.getString("command"), record, targets)
+        }
+    }
+
+    fun selectedCommand(): String? = currentSettings().let {
+        if (it["byedpi_enable_cmd_settings"] == false) null else it["byedpi_cmd_args"] as? String ?: DEFAULT_CMD_ARGS
     }
 
     fun selectableStrategies(includeHistory: Boolean = false): List<DpiCommand> {
@@ -160,14 +183,20 @@ internal class DpiSettingsStore(context: Context) {
     }
 
     fun saveSuccessfulStrategy(result: DpiStrategyResult) {
-        if (result.startFailed || result.targets.isEmpty() || result.reached.isEmpty()) return
+        if (result.targets.isEmpty()) return
         val key = probeKey(result.targets)
         val probes = JSONObject(preferences.getString(key, "{}") ?: "{}")
         val command = result.candidate.command
-        probes.put(command, JSONArray(result.reached.map { it.name }))
+        val record = JSONObject().put("command", command).put("time", System.currentTimeMillis())
+            .put("elapsed", result.elapsedMs).put("reached", JSONArray(result.reached.map { it.name }))
+        probes.put(command, record)
+        val history = JSONArray(preferences.getString("$key:history", "[]") ?: "[]")
+        val recent = JSONArray().put(record)
+        repeat(minOf(49, history.length())) { recent.put(history.get(it)) }
         val edit = preferences.edit().putString(key, probes.toString())
+            .putString("$key:history", recent.toString())
         val saved = successfulStrategies()
-        if (result.reached.containsAll(result.targets) && command !in saved) {
+        if (!result.startFailed && result.reached.containsAll(result.targets) && command !in saved) {
             edit.putString(SUCCESSFUL_STRATEGIES, JSONArray(listOf(command) + saved).toString())
         }
         check(edit.commit()) {
@@ -175,7 +204,7 @@ internal class DpiSettingsStore(context: Context) {
         }
     }
 
-    fun strategyCandidates(builtIn: Sequence<String>): List<DpiStrategyCandidate> {
+    fun strategyCandidates(builtIn: Sequence<String>, only: String? = null): List<DpiStrategyCandidate> {
         val snapshot = JSONObject(exportJson())
         val settings = snapshot.optJSONObject("settings") ?: JSONObject()
         val current = if (settings.section("byedpi_enable_cmd_settings") == false) {
@@ -188,7 +217,8 @@ internal class DpiSettingsStore(context: Context) {
             settings.section("byedpi_cmd_args") as? String ?: DEFAULT_CMD_ARGS
         }
         val saved = pinnedHistory().asSequence().map { it.text } + successfulStrategies().asSequence()
-        return (sequenceOf(current) + saved + builtIn)
+        val commands = if (only != null) sequenceOf(only) else sequenceOf(current) + saved + builtIn
+        return commands
             .map { it.trim().replace("{sni}", "google.com") }
             .filter { it.isNotEmpty() && !it.startsWith("#") }
             .distinct()

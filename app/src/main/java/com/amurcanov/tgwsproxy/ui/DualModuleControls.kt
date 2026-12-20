@@ -28,11 +28,25 @@ internal fun DualModuleControls(
     applyInTelegramEnabled: Boolean,
     onApplyInTelegram: () -> Unit,
     modifier: Modifier = Modifier,
+    telegramRunning: Boolean = false,
+    dpiRunning: Boolean = false,
+    onApplyChanges: (() -> Unit)? = null,
 ) {
     Column(modifier.fillMaxWidth()) {
-        ServiceRow(stringResource(R.string.home_telegram), stringResource(R.string.home_tg_subtitle), stringResource(R.string.home_proxy), selection.telegram) { onSelectionChange(selection.copy(telegram = it)) }
-        ServiceRow(stringResource(R.string.home_youtube), stringResource(R.string.home_vpn_subtitle), stringResource(R.string.home_vpn), selection.youtube) { onSelectionChange(selection.copy(youtube = it)) }
-        ServiceRow(stringResource(R.string.home_discord), stringResource(R.string.home_vpn_subtitle), stringResource(R.string.home_vpn), selection.discord) { onSelectionChange(selection.copy(discord = it)) }
+        Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            CursorSwitch(visualState, powerDescription, status, onPower)
+            Column(Modifier.weight(1f)) {
+                Text(status, color = if (visualState == CursorVisualState.On) Brand.accent else Brand.ink, style = MaterialTheme.typography.titleSmall)
+                Text(powerDescription, color = Brand.muted, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        SectionLabel(stringResource(R.string.services_title))
+        val tag = if (socksMode) "SOCKS5" else stringResource(R.string.home_vpn)
+        val subtitle = stringResource(if (socksMode) R.string.socks_subtitle else R.string.home_vpn_subtitle)
+        val running = stringResource(R.string.module_running)
+        ServiceRow(stringResource(R.string.home_telegram), if (telegramRunning) running else stringResource(R.string.home_tg_subtitle), stringResource(R.string.home_proxy), selection.telegram) { onSelectionChange(selection.copy(telegram = it)) }
+        ServiceRow(stringResource(R.string.home_youtube), if (dpiRunning && selection.youtube) running else subtitle, tag, selection.youtube) { onSelectionChange(selection.copy(youtube = it)) }
+        ServiceRow(stringResource(R.string.home_discord), if (dpiRunning && selection.discord) running else subtitle, tag, selection.discord) { onSelectionChange(selection.copy(discord = it)) }
         if (selection.needsDpi && !socksMode) {
             Text(stringResource(R.string.home_vpn_selection_warning), Modifier.padding(vertical = 8.dp), color = Brand.alert, style = MaterialTheme.typography.bodyMedium)
         }
@@ -43,11 +57,10 @@ internal fun DualModuleControls(
             }
         }
         if (socksMode && selection.needsDpi) Text(stringResource(R.string.home_socks_warning), Modifier.padding(vertical = 8.dp), color = Brand.alert, style = MaterialTheme.typography.bodyMedium)
-        Row(Modifier.fillMaxWidth().padding(vertical = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            CursorSwitch(visualState, powerDescription, status, onPower)
-            Text(status, color = if (visualState == CursorVisualState.On) Brand.accent else Brand.muted, style = MaterialTheme.typography.bodyMedium)
+        if (onApplyChanges != null) BrandButton(stringResource(R.string.apply_changes), onClick = onApplyChanges)
+        if (selection.telegram && applyInTelegramEnabled) {
+            BrandOutlineButton(text = stringResource(R.string.apply_in_telegram), onClick = onApplyInTelegram)
         }
-        BrandButton(text = stringResource(R.string.apply_in_telegram), onClick = onApplyInTelegram, enabled = applyInTelegramEnabled, trailing = "→")
     }
 }
 
