@@ -1,5 +1,6 @@
 <resources>
     <string name="nav_strategies">Стратегии</string>
+    <string name="dpi_recovery">ByeByeDPI не запустился. Останови модуль и проверь стратегию. Подробности — в журнале.</string>
     <string name="about_updates">О приложении и обновления</string>
     <string name="services_title">Сервисы</string>
     <string name="socks_subtitle">Настрой прокси в приложении</string>
@@ -10,6 +11,8 @@
     <string name="show_secret">Показать секрет и ссылку</string>
     <string name="hide_secret">Скрыть секрет и ссылку</string>
     <string name="strategy_selected">Стратегия выбрана</string>
+    <string name="strategy_apply_error">Не удалось применить команду. Проверь параметры в расширенных настройках ByeByeDPI.</string>
+    <string name="strategy_summary">Все узлы ответили: %1$d из %2$d стратегий</string>
     <string name="strategy_current">Выбрана</string>
     <string name="strategy_id">Стратегия · %1$s</string>
     <string name="strategy_time">%1$s · проверка за %2$d мс</string>

@@ -39,7 +39,7 @@ The rest of this page explains what the modules do, how the modes differ, and wh
 One app with two independent modules. Both run on the device itself, without root: no flashing, no unlocked bootloader, no system patches.
 
 - **TG-WS** runs a local MTProto proxy for Telegram on `127.0.0.1:1443`. The Telegram client connects to it like to any proxy, and the [Flowseal/tg-ws-proxy](https://github.com/Flowseal/tg-ws-proxy) core reaches Telegram data centres directly or through Cloudflare.
-- **ByeByeDPI** is built on [romanvht/ByeByeDPI](https://github.com/romanvht/ByeByeDPI) `v.1.8.2`. It works against DPI at the TCP/UDP level: either as a system VPN for the whole phone or as a local SOCKS5 proxy that you configure in apps by hand.
+- **ByeByeDPI** is built on [romanvht/ByeByeDPI](https://github.com/romanvht/ByeByeDPI) `v.1.8.3`. It works against DPI at the TCP/UDP level: either as a system VPN for the whole phone or as a local SOCKS5 proxy that you configure in apps by hand.
 
 ```text
 Telegram          → 127.0.0.1:1443 (MTProto) → Flowseal core → Telegram DC
@@ -67,13 +67,13 @@ The full feature-by-feature comparison with ByeByeDPI is in [docs/byebyedpi/pari
 - **ByeByeDPI in two modes.** A system VPN for the whole device, or a local SOCKS5 proxy on `127.0.0.1:1080`. If another VPN is active, the app never drops it silently: it offers a confirmed replacement, a switch to SOCKS5, or cancel.
 - **Strategy search and a desync editor.** The search tests strategies against HTTPS endpoints (site, API, YouTube images) and reports how many are reachable with each one. Good strategies are saved, pinned and applied with one tap; the manual editor exposes split, fake, OOB, TLS-record and host-modifier parameters.
 - **App filter and domain lists.** A blacklist or whitelist of apps for the VPN mode, and custom domain lists for bypassing. ByeByeDPI settings export to a file and import back, including strategy history and selected apps.
-- **Logs and a report.** Logs are split by source: TG-WS and ByeByeDPI write separately. "Info → Build report" collects the device, ABI, settings and errors from the last 24 hours; the secret is not included. "Share log" produces a file with the secret and Worker domains masked.
+- **Logs and a report.** Logs are split by source: TG-WS and ByeByeDPI write separately. "Settings → About and updates → Build report" collects the device, ABI, settings and errors from the last 24 hours; the secret is not included. "Share log" produces a file with the secret and Worker domains masked.
 
 ## Interface
 
 The app interface is Russian-only for now, so the screenshots show Russian labels; quote marks below keep the original label and add an English gloss in brackets.
 
-The main screen holds three services and one power button. Telegram carries the `ПРОКСИ` (proxy) tag and is served by TG-WS. YouTube and Discord carry the `VPN` tag and are served by ByeByeDPI in the selected mode. Below sit the status, "Apply in Telegram", "Change strategy", "Not working? Fix it", and a table with mode, pool, port, secret, version and core. "Settings → Advanced" is split into TG-WS and ByeByeDPI tabs; Logs and Info are at the bottom.
+Select services on Home and tap the power button. While connected, use "Apply changes" to add or remove a module without stopping the others. The power button stops everything. The secret and link are hidden under "Connection details". Choose VPN or SOCKS5 under "Settings → Advanced → ByeByeDPI".
 
 <p align="center">
   <img src="docs/assets/screens/01-two-modules.png" width="720" alt="Main screen: Telegram served by TG-WS, YouTube and Discord by ByeByeDPI">
@@ -131,7 +131,7 @@ The default port is `1443`. The `127.0.0.1` address keeps the proxy on this phon
 
 **SOCKS5 mode.** "Settings → Advanced → ByeByeDPI → Mode → SOCKS5". The local proxy takes `127.0.0.1:1080` and starts through the same service selection and power button. Point the apps that should use it at that port. This is not a VPN connection: traffic from other apps is unchanged.
 
-**Strategy.** If connections keep failing, open "Not working? Fix it" → "01 · DPI strategy check", stop the module and run the test: the app tries the built-in strategies and shows how many HTTPS endpoints each reaches. A working strategy can be applied and pinned so it appears under "Change strategy". The check does not guarantee access to every site on every carrier.
+**Strategy.** Open Strategies, choose YouTube, Discord or both and tap "Test all strategies". Results are saved automatically. History shows the last 50 checks for the chosen services. Times measure HTTPS checks, not video or voice latency. Apply a strategy or retest a single command from its card. For a quick search that stops at the first complete pass, use "Not working? Fix it" on Home.
 
 ## Requirements
 

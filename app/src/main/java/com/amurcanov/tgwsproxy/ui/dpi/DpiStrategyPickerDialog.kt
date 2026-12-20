@@ -1,8 +1,6 @@
 package com.amurcanov.tgwsproxy.ui.dpi
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
@@ -14,12 +12,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.amurcanov.tgwsproxy.DpiSession
 import com.amurcanov.tgwsproxy.R
 import com.amurcanov.tgwsproxy.ServiceSelectionStore
 import com.amurcanov.tgwsproxy.dpi.DpiStrategyTestService
@@ -52,7 +48,7 @@ internal fun DpiStrategyPickerDialog(
     val selected = remember(store) { store.selectedCommand() }
     val probes = remember(store, test.running) { store.probeRecords(targets) }
     val commands = remember(store, probes, test.running, includeHistory) {
-        val saved = store.selectableStrategies(includeHistory)
+        val saved = store.selectableStrategies(includeHistory).filterNot { probes[it.text]?.reached?.isEmpty() == true }
         (saved + probes.values.filter { it.reached.isNotEmpty() }.map { DpiCommand(it.command) }).distinctBy { it.text }
             .sortedByDescending { probes[it.text]?.reached?.size ?: 0 }
     }

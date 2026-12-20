@@ -1,5 +1,6 @@
 <resources>
     <string name="nav_strategies">Strategies</string>
+    <string name="dpi_recovery">ByeByeDPI could not start. Stop the module and test the strategy. See Logs for details.</string>
     <string name="about_updates">About and updates</string>
     <string name="services_title">Services</string>
     <string name="socks_subtitle">Set up the proxy in the app</string>
@@ -10,6 +11,8 @@
     <string name="show_secret">Show secret and link</string>
     <string name="hide_secret">Hide secret and link</string>
     <string name="strategy_selected">Strategy selected</string>
+    <string name="strategy_apply_error">Could not apply the command. Review the advanced ByeByeDPI settings.</string>
+    <string name="strategy_summary">All hosts reached: %1$d of %2$d strategies</string>
     <string name="strategy_current">Selected</string>
     <string name="strategy_id">Strategy · %1$s</string>
     <string name="strategy_time">%1$s · checked in %2$d ms</string>

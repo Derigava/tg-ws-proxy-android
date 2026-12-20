@@ -39,6 +39,7 @@ internal data class DpiStrategyTestState(
     val results: List<DpiStrategyResult> = emptyList(),
     val total: Int = 0,
     val message: Int = 0,
+    val selection: com.amurcanov.tgwsproxy.ServiceSelection? = null,
 )
 
 internal class DpiStrategyTestService : Service() {
@@ -182,7 +183,7 @@ internal class DpiStrategyTestService : Service() {
             pause: Boolean = false,
         ) {
             if (state.value.running) return
-            mutableState.value = DpiStrategyTestState(running = true)
+            mutableState.value = DpiStrategyTestState(running = true, selection = selection)
             try {
                 val intent = Intent(context, DpiStrategyTestService::class.java).setAction(ACTION_START)
                 if (selection != null) {
