@@ -27,7 +27,6 @@ import com.amurcanov.tgwsproxy.ProxyService
 import com.amurcanov.tgwsproxy.R
 import com.amurcanov.tgwsproxy.ServiceSelectionStore
 import com.amurcanov.tgwsproxy.SettingsStore
-import com.amurcanov.tgwsproxy.dpi.DpiSettingsStore
 import com.amurcanov.tgwsproxy.dpi.DpiState
 import com.amurcanov.tgwsproxy.dpi.DpiStrategyTestService
 import com.amurcanov.tgwsproxy.dpi.dpiTargetsFor
@@ -44,7 +43,6 @@ import kotlinx.coroutines.flow.map
 @Composable
 internal fun DpiStrategyTestDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val store = remember(context) { DpiSettingsStore(context) }
     val settings = remember(context) { SettingsStore(context) }
     val selectionStore = remember(context) { ServiceSelectionStore(context) }
     val selection by selectionStore.changes.collectAsStateWithLifecycle(initialValue = selectionStore.read())
@@ -57,7 +55,8 @@ internal fun DpiStrategyTestDialog(onDismiss: () -> Unit) {
     val proxyStarting by ProxyService.isStarting.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var step by remember(selection) { mutableIntStateOf(if (selection.needsDpi) 1 else 0) }
-    var started by remember(selection) { mutableStateOf(test.running) }
+    var started by remember(selection) { mutableStateOf(test.running || test.results.any { it.targets == dpiTargetsFor(selection) }) }
+    var showSaved by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     var portApplied by remember(selection) { mutableStateOf(false) }
     var dpiAppliedVerified by remember(selection) { mutableStateOf(false) }
@@ -73,8 +72,8 @@ internal fun DpiStrategyTestDialog(onDismiss: () -> Unit) {
 
     fun apply(command: String) {
         try {
-            store.applyStrategy(command)
-            dpiAppliedVerified = verified?.candidate?.command == command
+            DpiSession.applyStrategy(context, command)
+            dpiAppliedVerified = verifiedDpiResult(selection, results.filter { it.candidate.command == command }) != null
             if (dpiAppliedVerified) {
                 if (selection.telegram) step = 0 else onDismiss()
             } else {
@@ -84,6 +83,10 @@ internal fun DpiStrategyTestDialog(onDismiss: () -> Unit) {
     }
     fun next() { step = if (selection.telegram) 0 else 3 }
 
+    if (showSaved) {
+        DpiStrategyPickerDialog(onDismiss = { showSaved = false }, onApplied = onDismiss)
+        return
+    }
     BrandDialog(onDismiss = onDismiss, modifier = Modifier.fillMaxWidth(0.92f)) {
         Column(modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.repair_wizard_title), style = MaterialTheme.typography.titleLarge, color = Brand.ink)
@@ -102,6 +105,7 @@ internal fun DpiStrategyTestDialog(onDismiss: () -> Unit) {
                         BrandOutlineButton(text = stringResource(R.string.dpi_strategy_test_stop), onClick = { DpiStrategyTestService.stop(context) })
                     } else {
                         BrandButton(text = stringResource(R.string.dpi_strategy_test_start), enabled = dpiState == DpiState.Off, onClick = { error = false; started = true; DpiStrategyTestService.start(context) })
+                        BrandOutlineButton(stringResource(R.string.settings_v3_change), onClick = { showSaved = true })
                         if (verified != null) MonoLabel(stringResource(R.string.repair_dpi_verified))
                         rankDpiStrategies(results).take(5).forEach { result ->
                             MonoLabel(stringResource(R.string.dpi_strategy_test_score, result.reachable, result.targets.size))

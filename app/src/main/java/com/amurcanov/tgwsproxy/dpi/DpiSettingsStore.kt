@@ -4,6 +4,8 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
+private const val PROBE_PREFIX = "strategy_probes:"
+
 internal data class DpiConnectionOptions(
     val host: String,
     val port: Int,
@@ -50,7 +52,10 @@ internal class DpiSettingsStore(context: Context) {
         val (validated, successful) = decodeDpiDocument(json)
         connectionOptions(validated)
         val edit = preferences.edit().putString("backup", validated.toString())
-        successful?.let { edit.putString(SUCCESSFUL_STRATEGIES, it.toString()) }
+        successful?.let {
+            edit.putString(SUCCESSFUL_STRATEGIES, it.toString())
+            preferences.all.keys.filter { key -> key.startsWith(PROBE_PREFIX) }.forEach(edit::remove)
+        }
         check(edit.commit()) { "Could not save ByeByeDPI document" }
     }
 
@@ -134,13 +139,38 @@ internal class DpiSettingsStore(context: Context) {
         return (0 until saved.length()).map { saved.getString(it) }
     }
 
+    private fun probeKey(targets: Set<DpiProbeTarget>) =
+        PROBE_PREFIX + targets.map { it.name }.sorted().joinToString(",")
+
+    fun savedProbes(targets: Set<DpiProbeTarget>): Map<String, Set<DpiProbeTarget>> {
+        val probes = JSONObject(preferences.getString(probeKey(targets), "{}") ?: "{}")
+        return probes.keys().asSequence().associateWith { command ->
+            val names = probes.getJSONArray(command)
+            (0 until names.length()).mapNotNull { index ->
+                targets.find { it.name == names.getString(index) }
+            }.toSet()
+        }.filterValues { it.isNotEmpty() }
+    }
+
+    fun selectableStrategies(includeHistory: Boolean = false): List<DpiCommand> {
+        val history = history()
+        val known = history.associateBy { it.text }
+        val successful = successfulStrategies().map { known[it] ?: DpiCommand(it) }
+        return (successful + history.filter { includeHistory || it.pinned }).distinctBy { it.text }
+    }
+
     fun saveSuccessfulStrategy(result: DpiStrategyResult) {
-        if (result.startFailed || result.targets.isEmpty() || !result.reached.containsAll(result.targets)) return
-        val saved = successfulStrategies()
+        if (result.startFailed || result.targets.isEmpty() || result.reached.isEmpty()) return
+        val key = probeKey(result.targets)
+        val probes = JSONObject(preferences.getString(key, "{}") ?: "{}")
         val command = result.candidate.command
-        if (command in saved) return
-        val next = JSONArray(listOf(command) + saved)
-        check(preferences.edit().putString(SUCCESSFUL_STRATEGIES, next.toString()).commit()) {
+        probes.put(command, JSONArray(result.reached.map { it.name }))
+        val edit = preferences.edit().putString(key, probes.toString())
+        val saved = successfulStrategies()
+        if (result.reached.containsAll(result.targets) && command !in saved) {
+            edit.putString(SUCCESSFUL_STRATEGIES, JSONArray(listOf(command) + saved).toString())
+        }
+        check(edit.commit()) {
             "Could not save successful ByeByeDPI strategy"
         }
     }
@@ -182,6 +212,7 @@ internal class DpiSettingsStore(context: Context) {
         val reset = preferences.edit()
             .putString("backup", document().put("settings", JSONObject()).toString())
             .remove(SUCCESSFUL_STRATEGIES)
+        preferences.all.keys.filter { it.startsWith(PROBE_PREFIX) }.forEach(reset::remove)
         check(reset.commit()) {
             "Could not reset ByeByeDPI settings"
         }

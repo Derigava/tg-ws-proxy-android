@@ -9,15 +9,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.amurcanov.tgwsproxy.DpiSession
 import com.amurcanov.tgwsproxy.ProxyService
 import com.amurcanov.tgwsproxy.R
 import com.amurcanov.tgwsproxy.SettingsStore
-import com.amurcanov.tgwsproxy.dpi.DpiSettingsStore
+import com.amurcanov.tgwsproxy.ui.dpi.DpiStrategyPickerDialog
 import com.amurcanov.tgwsproxy.ui.dpi.DpiStrategyTestDialog
 import kotlinx.coroutines.launch
 
@@ -46,7 +44,7 @@ fun SettingsTab(settingsStore: SettingsStore) {
         }
     }
     if (repair) DpiStrategyTestDialog(onDismiss = { repair = false })
-    if (picker) StrategyPicker(onDismiss = { picker = false })
+    if (picker) DpiStrategyPickerDialog(onDismiss = { picker = false }, includeHistory = true)
 }
 
 @Composable
@@ -66,21 +64,4 @@ internal fun SettingsBasicsContent(
     SwitchRow(stringResource(R.string.settings_v3_boot_dpi), dpiBoot, onDpiBoot)
     Spacer(Modifier.height(16.dp))
     BrandOutlineButton(stringResource(R.string.settings_v3_advanced), onAdvanced)
-}
-
-@Composable
-private fun StrategyPicker(onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val store = remember(context) { DpiSettingsStore(context) }
-    val commands = remember { (store.successfulStrategies() + store.history().map { it.text }).distinct() }
-    BrandDialog(onDismiss = onDismiss, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.settings_v3_change), style = MaterialTheme.typography.titleLarge, color = Brand.ink)
-        if (commands.isEmpty()) Text(stringResource(R.string.settings_v3_picker_empty), color = Brand.muted)
-        Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            commands.forEach { command ->
-                BrandOutlineButton(command, onClick = { DpiSession.applyStrategy(context, command); onDismiss() })
-            }
-        }
-        BrandOutlineButton(stringResource(android.R.string.cancel), onDismiss)
-    }
 }
