@@ -36,11 +36,26 @@ class DpiSettingsStoreTest {
 
         val reopened = DpiSettingsStore(context)
         assertEquals(listOf("-s2", "-d1"), reopened.successfulStrategies())
+        assertEquals(listOf("-s2", "-d1", "-s1"), reopened.selectableStrategies().map { it.text })
         assertEquals(before, reopened.exportJson())
         assertTrue(reopened.strategyCandidates(emptySequence()).any { it.command == "-s2" })
 
         reopened.resetSettings()
         assertEquals(emptyList<String>(), DpiSettingsStore(context).successfulStrategies())
+        assertTrue(reopened.savedProbes(full).isEmpty())
+    }
+
+    @Test fun partialResultsSurviveReopenOnlyForTheTestedServices() {
+        val targets = setOf(DpiProbeTarget.WEB, DpiProbeTarget.API)
+        val candidate = DpiStrategyCandidate("-s1", listOf("-s1"))
+        val reached = setOf(DpiProbeTarget.WEB)
+        store.saveSuccessfulStrategy(DpiStrategyResult(candidate, reached, targets = targets))
+        val reopened = DpiSettingsStore(context)
+        assertEquals(mapOf("-s1" to reached), reopened.savedProbes(targets))
+        assertTrue(reopened.savedProbes(reached).isEmpty())
+        assertTrue(reopened.successfulStrategies().isEmpty())
+        reopened.saveSuccessfulStrategy(DpiStrategyResult(candidate, targets, targets = targets))
+        assertEquals(mapOf("-s1" to targets), reopened.savedProbes(targets))
     }
 
     @Test fun portableBackupRestoresSuccessfulStrategiesAndRejectsMalformedResultsAtomically() {

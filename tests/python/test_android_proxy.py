@@ -122,7 +122,11 @@ class AdapterLifecycleTests(unittest.TestCase):
         self.assertEqual(stopped["state"], "stopped")
         self.assertIsNone(stopped["config"])
         with socket.socket() as listener:
+            # Match asyncio's listener: allow TIME_WAIT from the readiness probe,
+            # but still fail if a live server owns this address.
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             listener.bind(("127.0.0.1", settings["port"]))
+            listener.listen()
 
     def test_repeated_start_is_idempotent_but_new_settings_require_stop(self):
         settings = config()
